@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Imobiliár[IA] — Descreva. A IA encontra.</title>
+<meta name="description" content="A primeira imobiliária do litoral catarinense onde você descreve o imóvel por texto ou áudio e a IA encontra pra você.">
+<style>
+  :root{
+    --sand:#F6F4EF;
+    --ink:#142732;
+    --teal:#0F6E72;
+    --teal-soft:#E3EEEE;
+    --gold:#C98F3D;
+    --muted:#677A85;
+    --line:#E2DDD2;
+    --card:#FFFFFF;
+    --serif:"Iowan Old Style","Palatino Linotype",Georgia,serif;
+    --sans:"Avenir Next","Helvetica Neue","Segoe UI",Arial,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--sand);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;}
+
+  header{
+    position:sticky;top:0;z-index:50;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px clamp(20px,5vw,64px);
+    background:rgba(246,244,239,.92);backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .logo{font-family:var(--serif);font-size:clamp(20px,2.4vw,28px);font-weight:700;letter-spacing:-.01em;}
+  .logo .ia{
+    display:inline-block;background:var(--teal);color:#fff;border-radius:6px;
+    padding:0 .28em;margin-left:1px;font-family:var(--sans);font-weight:800;
+  }
+  .header-cities{font-size:13px;color:var(--muted);letter-spacing:.04em;}
+  @media(max-width:720px){.header-cities{display:none;}}
+
+  .hero{
+    max-width:880px;margin:0 auto;padding:clamp(48px,8vh,90px) 20px 36px;
+    text-align:center;
+  }
+  .hero h1{
+    font-family:var(--serif);font-weight:700;letter-spacing:-.015em;
+    font-size:clamp(30px,4.6vw,56px);line-height:1.12;margin:0 0 14px;text-wrap:balance;
+  }
+  .hero h1 em{font-style:italic;color:var(--teal);}
+  .hero p{color:var(--muted);font-size:clamp(15px,1.7vw,19px);margin:0 0 34px;line-height:1.5;}
+
+  .searchbar{
+    display:flex;align-items:center;gap:8px;
+    background:var(--card);border:1.5px solid var(--line);border-radius:999px;
+    padding:8px 8px 8px 22px;
+    box-shadow:0 12px 40px rgba(20,39,50,.08);
+    transition:border-color .2s, box-shadow .2s;
+  }
+  .searchbar:focus-within{border-color:var(--teal);box-shadow:0 12px 44px rgba(15,110,114,.16);}
+  .searchbar input{
+    flex:1;border:0;outline:0;background:transparent;
+    font-size:clamp(15px,1.8vw,18px);font-family:var(--sans);color:var(--ink);min-width:0;
+  }
+  .searchbar input::placeholder{color:#9AA9B2;}
+  .icon-btn{
+    flex:none;width:48px;height:48px;border-radius:50%;border:0;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    background:var(--teal-soft);color:var(--teal);transition:transform .15s, background .2s;
+  }
+  .icon-btn:hover{transform:scale(1.06);}
+  .icon-btn.primary{background:var(--teal);color:#fff;}
+  .icon-btn.recording{background:#C4453A;color:#fff;animation:pulse 1.2s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(196,69,58,.45)}50%{box-shadow:0 0 0 14px rgba(196,69,58,0)}}
+  .icon-btn svg{width:22px;height:22px;}
+
+  .rec-hint{margin-top:14px;font-size:14px;color:#C4453A;font-weight:600;display:none;}
+  .rec-hint.show{display:block;}
+
+  .chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:22px;}
+  .chip{
+    border:1px solid var(--line);background:var(--card);border-radius:999px;
+    padding:9px 16px;font-size:13.5px;color:var(--muted);cursor:pointer;
+    transition:all .2s;font-family:var(--sans);
+  }
+  .chip:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-soft);}
+
+  .understood{
+    max-width:1080px;margin:8px auto 0;padding:0 20px;display:none;
+  }
+  .understood.show{display:block;}
+  .understood-box{
+    background:var(--teal-soft);border:1px solid #CBDEDE;border-radius:14px;
+    padding:18px 22px;
+  }
+  .understood-box .label{
+    font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--teal);
+    font-weight:800;margin-bottom:6px;
+  }
+  .understood-box .summary{font-size:16px;font-weight:600;margin-bottom:10px;}
+  .understood-box .transcript{font-size:13.5px;color:var(--muted);font-style:italic;margin-bottom:10px;}
+  .fchips{display:flex;flex-wrap:wrap;gap:8px;}
+  .fchip{
+    background:#fff;border:1px solid #CBDEDE;color:var(--teal);border-radius:999px;
+    padding:5px 13px;font-size:12.5px;font-weight:600;
+  }
+
+  .results{max-width:1180px;margin:0 auto;padding:34px 20px 80px;}
+  .results-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:8px;}
+  .results-head h2{font-family:var(--serif);font-size:clamp(20px,2.6vw,28px);margin:0;font-weight:700;}
+  .results-head span{color:var(--muted);font-size:14px;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:26px;}
+
+  .pcard{
+    background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;
+    transition:transform .25s, box-shadow .25s;display:flex;flex-direction:column;
+  }
+  .pcard:hover{transform:translateY(-5px);box-shadow:0 20px 50px rgba(20,39,50,.12);}
+  .pcard .photo{position:relative;aspect-ratio:4/3;background:#E8E4DA;overflow:hidden;}
+  .pcard .photo img{width:100%;height:100%;object-fit:cover;transition:transform .5s;}
+  .pcard:hover .photo img{transform:scale(1.05);}
+  .badge{
+    position:absolute;top:12px;left:12px;border-radius:999px;padding:5px 13px;
+    font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#fff;
+  }
+  .badge.venda{background:var(--teal);}
+  .badge.aluguel{background:var(--gold);}
+  .match{
+    position:absolute;top:12px;right:12px;background:rgba(20,39,50,.85);color:#fff;
+    border-radius:999px;padding:5px 11px;font-size:11px;font-weight:700;
+  }
+  .pbody{padding:18px 20px 20px;display:flex;flex-direction:column;gap:10px;flex:1;}
+  .price{font-size:22px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums;}
+  .price small{font-size:13px;font-weight:600;color:var(--muted);}
+  .ptitle{font-family:var(--serif);font-size:17.5px;font-weight:700;line-height:1.25;margin:0;}
+  .ploc{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:5px;}
+  .specs{display:flex;gap:14px;font-size:13px;color:var(--ink);border-top:1px solid var(--line);padding-top:12px;flex-wrap:wrap;}
+  .specs b{font-weight:700;}
+  .ptags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;}
+  .ptag{background:var(--sand);border:1px solid var(--line);border-radius:6px;padding:3px 9px;font-size:11.5px;color:var(--muted);}
+  .pdesc{font-size:13.5px;color:var(--muted);line-height:1.55;margin:0;}
+
+  .loading{display:none;text-align:center;padding:50px 20px;color:var(--muted);}
+  .loading.show{display:block;}
+  .spinner{
+    width:38px;height:38px;border-radius:50%;margin:0 auto 16px;
+    border:3px solid var(--line);border-top-color:var(--teal);animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .empty{display:none;text-align:center;padding:50px 20px;color:var(--muted);font-size:16px;}
+  .empty.show{display:block;}
+
+  footer{
+    border-top:1px solid var(--line);padding:28px 20px;text-align:center;
+    font-size:13px;color:var(--muted);line-height:1.7;
+  }
+  footer b{color:var(--ink);}
+  @media (prefers-reduced-motion: reduce){
+    .pcard,.pcard .photo img,.icon-btn{transition:none;animation:none;}
+    .icon-btn.recording{animation:none;}
+    .spinner{animation:spin 1.5s linear infinite;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Imobiliár<span class="ia">[IA]</span></div>
+  <div class="header-cities">Itajaí · Balneário Camboriú · Itapema · Porto Belo · Bombinhas</div>
+</header>
+
+<section class="hero">
+  <h1>Descreva o imóvel dos seus sonhos.<br><em>A IA encontra.</em></h1>
+  <p>Escreva ou mande um áudio contando o que você procura — como se estivesse falando com um corretor. Nossa inteligência artificial entende e mostra os imóveis certos.</p>
+
+  <div class="searchbar">
+    <input id="q" type="text" placeholder='Ex.: "apartamento de 2 quartos perto da praia em Itapema até 2 milhões"' autocomplete="off">
+    <button class="icon-btn" id="micBtn" title="Falar o que procura" aria-label="Buscar por áudio">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+    </button>
+    <button class="icon-btn primary" id="goBtn" title="Buscar" aria-label="Buscar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    </button>
+  </div>
+  <div class="rec-hint" id="recHint">● Gravando... clique no microfone de novo pra enviar</div>
+
+  <div class="chips">
+    <button class="chip">Apartamento frente mar em Itapema com 3 suítes</button>
+    <button class="chip">Casa com piscina pra alugar que aceite pet</button>
+    <button class="chip">Quero investir até 1 milhão perto da praia</button>
+    <button class="chip">Cobertura de alto padrão em Balneário Camboriú</button>
+  </div>
+</section>
+
+<div class="understood" id="understood">
+  <div class="understood-box">
+    <div class="label">O que a IA entendeu</div>
+    <div class="transcript" id="uTranscript"></div>
+    <div class="summary" id="uSummary"></div>
+    <div class="fchips" id="uChips"></div>
+  </div>
+</div>
+
+<div class="loading" id="loading">
+  <div class="spinner"></div>
+  A IA está analisando o seu pedido...
+</div>
+
+<section class="results">
+  <div class="results-head">
+    <h2 id="resTitle">Destaques do litoral</h2>
+    <span id="resCount"></span>
+  </div>
+  <div class="empty" id="empty">Nenhum imóvel bate exatamente com esse pedido. Tenta ampliar a busca — ou fala com um dos nossos corretores. 😉</div>
+  <div class="grid" id="grid"></div>
+</section>
+
+<footer>
+  <b>Imobiliár[IA]</b> · Itajaí — SC · CRECI 00000-J (fictício)<br>
+  Site-demonstração de busca imobiliária com IA · criado por <b>Lucas Charão — IAXLAB</b>
+</footer>
+
+<script>
+const API = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+  ? 'http://localhost:8010'
+  : 'https://imob-api.iaxlab.top';
+
+const $ = id => document.getElementById(id);
+const grid = $('grid'), loading = $('loading'), empty = $('empty');
+
+const BRL = v => v.toLocaleString('pt-BR', {style:'currency', currency:'BRL', maximumFractionDigits:0});
+
+function card(p){
+  const price = p.operation === 'aluguel'
+    ? `${BRL(p.price)}<small>/mês</small>` : BRL(p.price);
+  const tags = p.features.slice(0,4).map(f=>`<span class="ptag">${f}</span>`).join('');
+  const match = p.match_score > 0 ? `<span class="match">★ ${p.match_score} match${p.match_score>1?'es':''}</span>` : '';
+  return `<article class="pcard">
+    <div class="photo">
+      <img src="${p.image}" alt="${p.title}" loading="lazy" onerror="this.style.display='none'">
+      <span class="badge ${p.operation}">${p.operation}</span>${match}
+    </div>
+    <div class="pbody">
+      <div class="price">${price}</div>
+      <h3 class="ptitle">${p.title}</h3>
+      <div class="ploc">📍 ${p.neighborhood} · ${p.city}</div>
+      <p class="pdesc">${p.description}</p>
+      <div class="specs">
+        <span><b>${p.bedrooms}</b> dorm${p.suites?` (${p.suites} suíte${p.suites>1?'s':''})`:''}</span>
+        <span><b>${p.bathrooms}</b> banh</span>
+        <span><b>${p.parking}</b> vaga${p.parking>1?'s':''}</span>
+        <span><b>${p.area}</b> m²</span>
+      </div>
+      <div class="ptags">${tags}</div>
+    </div>
+  </article>`;
+}
+
+function render(list, title){
+  grid.innerHTML = list.map(card).join('');
+  $('resTitle').textContent = title;
+  $('resCount').textContent = `${list.length} imóve${list.length===1?'l':'is'}`;
+  empty.classList.toggle('show', list.length === 0);
+}
+
+function showUnderstood(data){
+  const u = $('understood');
+  if(!data.filters){ u.classList.remove('show'); return; }
+  $('uTranscript').textContent = data.transcript ? `🎙️ "${data.transcript}"` : '';
+  $('uTranscript').style.display = data.transcript ? 'block' : 'none';
+  $('uSummary').textContent = data.filters.summary || '';
+  const chips = [];
+  (data.filters.cities||[]).forEach(c=>chips.push('📍 '+c));
+  if(data.filters.type) chips.push(data.filters.type === 'casa' ? '🏠 casa' : '🏢 apartamento');
+  if(data.filters.operation) chips.push(data.filters.operation === 'venda' ? '💰 comprar' : '🔑 alugar');
+  if(data.filters.bedrooms_min) chips.push(`🛏️ ${data.filters.bedrooms_min}+ quartos`);
+  if(data.filters.price_max) chips.push(`até ${BRL(data.filters.price_max)}`);
+  (data.filters.features||[]).forEach(f=>chips.push('✓ '+f));
+  $('uChips').innerHTML = chips.map(c=>`<span class="fchip">${c}</span>`).join('');
+  u.classList.add('show');
+  u.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+
+async function loadAll(){
+  try{
+    const r = await fetch(`${API}/properties`);
+    const data = await r.json();
+    render(data.results, 'Destaques do litoral');
+  }catch(e){
+    empty.textContent = 'Não consegui carregar os imóveis. A API está fora do ar.';
+    empty.classList.add('show');
+  }
+}
+
+async function doSearch(formData){
+  loading.classList.add('show');
+  grid.innerHTML = '';
+  empty.classList.remove('show');
+  $('understood').classList.remove('show');
+  try{
+    const r = await fetch(`${API}/search`, {method:'POST', body:formData});
+    const data = await r.json();
+    loading.classList.remove('show');
+    if(data.error){ empty.textContent = data.error; empty.classList.add('show'); $('resCount').textContent=''; return; }
+    showUnderstood(data);
+    render(data.results, 'Resultados pra você');
+  }catch(e){
+    loading.classList.remove('show');
+    empty.textContent = 'Erro ao buscar. Verifica a conexão e tenta de novo.';
+    empty.classList.add('show');
+  }
+}
+
+function searchText(text){
+  if(!text.trim()) return;
+  $('q').value = text;
+  const fd = new FormData();
+  fd.append('query', text);
+  doSearch(fd);
+}
+
+$('goBtn').addEventListener('click', ()=>searchText($('q').value));
+$('q').addEventListener('keydown', e=>{ if(e.key==='Enter') searchText($('q').value); });
+document.querySelectorAll('.chip').forEach(ch=>ch.addEventListener('click', ()=>searchText(ch.textContent)));
+
+// --- áudio ---
+let recorder = null, chunks = [];
+$('micBtn').addEventListener('click', async ()=>{
+  const btn = $('micBtn');
+  if(recorder && recorder.state === 'recording'){
+    recorder.stop();
+    return;
+  }
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = ()=>{
+      stream.getTracks().forEach(t=>t.stop());
+      btn.classList.remove('recording');
+      $('recHint').classList.remove('show');
+      const blob = new Blob(chunks, {type: recorder.mimeType || 'audio/webm'});
+      const fd = new FormData();
+      fd.append('audio', blob, 'pedido.webm');
+      $('q').value = '';
+      $('q').placeholder = 'Transcrevendo seu áudio...';
+      doSearch(fd);
+    };
+    recorder.start();
+    btn.classList.add('recording');
+    $('recHint').classList.add('show');
+  }catch(e){
+    alert('Preciso de permissão pro microfone pra buscar por áudio 🎙️');
+  }
+});
+
+loadAll();
+</script>
+</body>
+</html>

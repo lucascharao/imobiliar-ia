@@ -1,0 +1,12 @@
+services:
+  imob-api:
+    build: ./api
+    container_name: imob-api
+    restart: unless-stopped
+    env_file: .env
+    networks:
+      - easypanel
+
+networks:
+  easypanel:
+    external: true
