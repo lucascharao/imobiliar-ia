@@ -63,16 +63,35 @@ Extraia do pedido do cliente um JSON com os filtros. Responda APENAS o JSON, sem
 Pedido do cliente: """
 
 
+# frases que o Whisper alucina quando o áudio está em silêncio
+WHISPER_HALLUCINATIONS = [
+    "legenda", "legendas pela comunidade", "amara.org", "adriana zanotto",
+    "obrigado por assistir", "não esqueça de se inscrever", "tchau, tchau",
+]
+
+
 async def transcribe_audio(data: bytes, filename: str) -> str:
     async with httpx.AsyncClient(timeout=60) as client:
         resp = await client.post(
             "https://api.groq.com/openai/v1/audio/transcriptions",
             headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
             files={"file": (filename or "audio.webm", data)},
-            data={"model": "whisper-large-v3", "language": "pt", "response_format": "json"},
+            data={"model": "whisper-large-v3", "language": "pt", "response_format": "verbose_json"},
         )
     resp.raise_for_status()
-    return resp.json().get("text", "").strip()
+    body = resp.json()
+    text = body.get("text", "").strip()
+    segments = body.get("segments") or []
+    if segments:
+        avg_no_speech = sum(s.get("no_speech_prob", 0) for s in segments) / len(segments)
+        if avg_no_speech > 0.7:
+            log.info("silence detected (no_speech_prob=%.2f): %r", avg_no_speech, text)
+            return ""
+    lower = text.lower()
+    if len(text) < 60 and any(h in lower for h in WHISPER_HALLUCINATIONS):
+        log.info("hallucination filtered: %r", text)
+        return ""
+    return text
 
 
 async def extract_filters(query: str) -> dict:
@@ -182,7 +201,7 @@ async def search(query: str = Form(None), audio: UploadFile = File(None)):
             log.exception("transcription failed")
             return {"error": "Não consegui entender o áudio. Tenta de novo ou digita o que procura."}
         if not transcript:
-            return {"error": "O áudio ficou mudo pra mim 🎙️ — fala de novo mais perto do microfone."}
+            return {"error": "Não captei sua voz 🎙️ — verifica se o navegador está usando o microfone certo e fala de novo, mais perto."}
         query = transcript
     if not query or not query.strip():
         return {"error": "Descreva o imóvel que você procura."}

@@ -326,8 +326,37 @@ $('goBtn').addEventListener('click', ()=>searchText($('q').value));
 $('q').addEventListener('keydown', e=>{ if(e.key==='Enter') searchText($('q').value); });
 document.querySelectorAll('.chip').forEach(ch=>ch.addEventListener('click', ()=>searchText(ch.textContent)));
 
-// --- áudio ---
-let recorder = null, chunks = [];
+// --- áudio (com medidor de volume: só envia se captou som de verdade) ---
+let recorder = null, chunks = [], levelPeak = 0, rafId = null, audioCtx = null, recStart = 0;
+
+function monitorLevel(stream){
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = audioCtx.createMediaStreamSource(stream);
+  const analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 512;
+  src.connect(analyser);
+  const buf = new Uint8Array(analyser.frequencyBinCount);
+  const btn = $('micBtn');
+  (function loop(){
+    analyser.getByteTimeDomainData(buf);
+    let peak = 0;
+    for(let i=0;i<buf.length;i++){ const v=Math.abs(buf[i]-128)/128; if(v>peak) peak=v; }
+    levelPeak = Math.max(levelPeak, peak);
+    btn.style.transform = `scale(${1 + Math.min(peak*0.9, .35)})`;
+    $('recHint').textContent = levelPeak > 0.03
+      ? '● Gravando — te ouvindo! Clique no microfone de novo pra enviar'
+      : '● Gravando... fala aí! (não estou captando som ainda)';
+    rafId = requestAnimationFrame(loop);
+  })();
+}
+
+function stopMonitor(){
+  if(rafId) cancelAnimationFrame(rafId);
+  if(audioCtx) audioCtx.close().catch(()=>{});
+  rafId = null; audioCtx = null;
+  $('micBtn').style.transform = '';
+}
+
 $('micBtn').addEventListener('click', async ()=>{
   const btn = $('micBtn');
   if(recorder && recorder.state === 'recording'){
@@ -335,14 +364,28 @@ $('micBtn').addEventListener('click', async ()=>{
     return;
   }
   try{
-    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
-    chunks = [];
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {echoCancellation:true, noiseSuppression:true}
+    });
+    chunks = []; levelPeak = 0; recStart = Date.now();
     recorder = new MediaRecorder(stream);
     recorder.ondataavailable = e => chunks.push(e.data);
     recorder.onstop = ()=>{
       stream.getTracks().forEach(t=>t.stop());
+      stopMonitor();
       btn.classList.remove('recording');
       $('recHint').classList.remove('show');
+      const duration = Date.now() - recStart;
+      if(duration < 700){
+        empty.textContent = 'Gravação muito curta — clica no microfone, fala com calma e clica de novo pra enviar. 🎙️';
+        empty.classList.add('show');
+        return;
+      }
+      if(levelPeak < 0.02){
+        empty.textContent = 'Não captei nenhum som do microfone 🎙️ — confere no navegador se o microfone certo está selecionado (ícone de cadeado/microfone na barra de endereço).';
+        empty.classList.add('show');
+        return;
+      }
       const mime = recorder.mimeType || 'audio/webm';
       const ext = mime.includes('mp4') ? 'mp4' : mime.includes('ogg') ? 'ogg' : 'webm';
       const blob = new Blob(chunks, {type: mime});
@@ -353,6 +396,7 @@ $('micBtn').addEventListener('click', async ()=>{
       doSearch(fd);
     };
     recorder.start();
+    monitorLevel(stream);
     btn.classList.add('recording');
     $('recHint').classList.add('show');
   }catch(e){
