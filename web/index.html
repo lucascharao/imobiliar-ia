@@ -95,7 +95,10 @@
     font-weight:800;margin-bottom:6px;
   }
   .understood-box .summary{font-size:16px;font-weight:600;margin-bottom:10px;}
-  .understood-box .transcript{font-size:13.5px;color:var(--muted);font-style:italic;margin-bottom:10px;}
+  .understood-box .transcript{
+    font-size:15.5px;color:var(--ink);font-style:italic;margin-bottom:10px;
+    background:#fff;border:1px solid #CBDEDE;border-radius:10px;padding:10px 14px;
+  }
   .fchips{display:flex;flex-wrap:wrap;gap:8px;}
   .fchip{
     background:#fff;border:1px solid #CBDEDE;color:var(--teal);border-radius:999px;
@@ -299,7 +302,9 @@ async function doSearch(formData){
     const r = await fetch(`${API}/search`, {method:'POST', body:formData});
     const data = await r.json();
     loading.classList.remove('show');
+    $('q').placeholder = 'Ex.: "apartamento de 2 quartos perto da praia em Itapema até 2 milhões"';
     if(data.error){ empty.textContent = data.error; empty.classList.add('show'); $('resCount').textContent=''; return; }
+    if(data.transcript) $('q').value = data.transcript;
     showUnderstood(data);
     render(data.results, 'Resultados pra você');
   }catch(e){
@@ -338,9 +343,11 @@ $('micBtn').addEventListener('click', async ()=>{
       stream.getTracks().forEach(t=>t.stop());
       btn.classList.remove('recording');
       $('recHint').classList.remove('show');
-      const blob = new Blob(chunks, {type: recorder.mimeType || 'audio/webm'});
+      const mime = recorder.mimeType || 'audio/webm';
+      const ext = mime.includes('mp4') ? 'mp4' : mime.includes('ogg') ? 'ogg' : 'webm';
+      const blob = new Blob(chunks, {type: mime});
       const fd = new FormData();
-      fd.append('audio', blob, 'pedido.webm');
+      fd.append('audio', blob, 'pedido.' + ext);
       $('q').value = '';
       $('q').placeholder = 'Transcrevendo seu áudio...';
       doSearch(fd);

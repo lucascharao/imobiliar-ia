@@ -177,9 +177,12 @@ async def search(query: str = Form(None), audio: UploadFile = File(None)):
         data = await audio.read()
         try:
             transcript = await transcribe_audio(data, audio.filename)
+            log.info("transcript (%s, %d bytes): %s", audio.filename, len(data), transcript)
         except Exception:
             log.exception("transcription failed")
             return {"error": "Não consegui entender o áudio. Tenta de novo ou digita o que procura."}
+        if not transcript:
+            return {"error": "O áudio ficou mudo pra mim 🎙️ — fala de novo mais perto do microfone."}
         query = transcript
     if not query or not query.strip():
         return {"error": "Descreva o imóvel que você procura."}
