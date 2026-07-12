@@ -282,15 +282,29 @@ function showUnderstood(data){
   u.scrollIntoView({behavior:'smooth', block:'nearest'});
 }
 
+let ALL = [];
+
 async function loadAll(){
   try{
     const r = await fetch(`${API}/properties`);
     const data = await r.json();
-    render(data.results, 'Destaques do litoral');
+    ALL = data.results;
+    render(ALL, 'Destaques do litoral');
   }catch(e){
     empty.textContent = 'Não consegui carregar os imóveis. A API está fora do ar.';
     empty.classList.add('show');
   }
+}
+
+// erro nunca deixa a página vazia: mostra a mensagem e devolve os destaques
+function showError(msg){
+  if(ALL.length){
+    render(ALL, 'Destaques do litoral');
+  }else{
+    $('resCount').textContent = '';
+  }
+  empty.textContent = msg;
+  empty.classList.add('show');
 }
 
 async function doSearch(formData){
@@ -303,14 +317,13 @@ async function doSearch(formData){
     const data = await r.json();
     loading.classList.remove('show');
     $('q').placeholder = 'Ex.: "apartamento de 2 quartos perto da praia em Itapema até 2 milhões"';
-    if(data.error){ empty.textContent = data.error; empty.classList.add('show'); $('resCount').textContent=''; return; }
+    if(data.error){ showError(data.error); return; }
     if(data.transcript) $('q').value = data.transcript;
     showUnderstood(data);
     render(data.results, 'Resultados pra você');
   }catch(e){
     loading.classList.remove('show');
-    empty.textContent = 'Erro ao buscar. Verifica a conexão e tenta de novo.';
-    empty.classList.add('show');
+    showError('Erro ao buscar. Verifica a conexão e tenta de novo.');
   }
 }
 
@@ -326,28 +339,39 @@ $('goBtn').addEventListener('click', ()=>searchText($('q').value));
 $('q').addEventListener('keydown', e=>{ if(e.key==='Enter') searchText($('q').value); });
 document.querySelectorAll('.chip').forEach(ch=>ch.addEventListener('click', ()=>searchText(ch.textContent)));
 
-// --- áudio (com medidor de volume: só envia se captou som de verdade) ---
-let recorder = null, chunks = [], levelPeak = 0, rafId = null, audioCtx = null, recStart = 0;
+// --- áudio (medidor de volume é só feedback visual: quem valida silêncio é o servidor) ---
+let recorder = null, chunks = [], levelPeak = 0, meterActive = false,
+    rafId = null, audioCtx = null, recStart = 0;
 
 function monitorLevel(stream){
-  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  const src = audioCtx.createMediaStreamSource(stream);
-  const analyser = audioCtx.createAnalyser();
-  analyser.fftSize = 512;
-  src.connect(analyser);
-  const buf = new Uint8Array(analyser.frequencyBinCount);
-  const btn = $('micBtn');
-  (function loop(){
-    analyser.getByteTimeDomainData(buf);
-    let peak = 0;
-    for(let i=0;i<buf.length;i++){ const v=Math.abs(buf[i]-128)/128; if(v>peak) peak=v; }
-    levelPeak = Math.max(levelPeak, peak);
-    btn.style.transform = `scale(${1 + Math.min(peak*0.9, .35)})`;
-    $('recHint').textContent = levelPeak > 0.03
-      ? '● Gravando — te ouvindo! Clique no microfone de novo pra enviar'
-      : '● Gravando... fala aí! (não estou captando som ainda)';
-    rafId = requestAnimationFrame(loop);
-  })();
+  try{
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    // iOS/Safari: AudioContext criado após await nasce "suspended"
+    if(audioCtx.state !== 'running') audioCtx.resume().catch(()=>{});
+    const src = audioCtx.createMediaStreamSource(stream);
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    src.connect(analyser);
+    const buf = new Uint8Array(analyser.frequencyBinCount);
+    const btn = $('micBtn');
+    (function loop(){
+      if(audioCtx && audioCtx.state === 'running') meterActive = true;
+      analyser.getByteTimeDomainData(buf);
+      let peak = 0;
+      for(let i=0;i<buf.length;i++){ const v=Math.abs(buf[i]-128)/128; if(v>peak) peak=v; }
+      levelPeak = Math.max(levelPeak, peak);
+      btn.style.transform = `scale(${1 + Math.min(peak*0.9, .35)})`;
+      $('recHint').textContent = !meterActive
+        ? '● Gravando... clique no microfone de novo pra enviar'
+        : levelPeak > 0.03
+          ? '● Gravando — te ouvindo! Clique no microfone de novo pra enviar'
+          : '● Gravando... fala aí! (não estou captando som ainda)';
+      rafId = requestAnimationFrame(loop);
+    })();
+  }catch(e){
+    // sem medidor, tudo bem: a gravação segue e o servidor filtra silêncio
+    $('recHint').textContent = '● Gravando... clique no microfone de novo pra enviar';
+  }
 }
 
 function stopMonitor(){
@@ -367,8 +391,12 @@ $('micBtn').addEventListener('click', async ()=>{
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {echoCancellation:true, noiseSuppression:true}
     });
-    chunks = []; levelPeak = 0; recStart = Date.now();
-    recorder = new MediaRecorder(stream);
+    chunks = []; levelPeak = 0; meterActive = false; recStart = Date.now();
+    // Safari não aceita webm e às vezes não informa mimeType: escolhe um suportado
+    const preferred = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
+    const mimeChoice = window.MediaRecorder && MediaRecorder.isTypeSupported
+      ? preferred.find(t => MediaRecorder.isTypeSupported(t)) : null;
+    recorder = mimeChoice ? new MediaRecorder(stream, {mimeType: mimeChoice}) : new MediaRecorder(stream);
     recorder.ondataavailable = e => chunks.push(e.data);
     recorder.onstop = ()=>{
       stream.getTracks().forEach(t=>t.stop());
@@ -381,12 +409,14 @@ $('micBtn').addEventListener('click', async ()=>{
         empty.classList.add('show');
         return;
       }
-      if(levelPeak < 0.02){
+      // só bloqueia por silêncio se o medidor comprovadamente rodou (fail-open:
+      // em iOS/Safari o AudioContext pode ficar suspenso e o peak fica 0 pra sempre)
+      if(meterActive && levelPeak < 0.02){
         empty.textContent = 'Não captei nenhum som do microfone 🎙️ — confere no navegador se o microfone certo está selecionado (ícone de cadeado/microfone na barra de endereço).';
         empty.classList.add('show');
         return;
       }
-      const mime = recorder.mimeType || 'audio/webm';
+      const mime = recorder.mimeType || 'audio/mp4';
       const ext = mime.includes('mp4') ? 'mp4' : mime.includes('ogg') ? 'ogg' : 'webm';
       const blob = new Blob(chunks, {type: mime});
       const fd = new FormData();
